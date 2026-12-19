@@ -1,43 +1,59 @@
-// One event per src_valid && src_ready. No destination backpressure.
-// Both local resets must originate from the SAME common asynchronous reset.
+// -----------------------------------------------------------------------------
+// Module      : cdc_pulse_handshake
+// Description : Closed-loop toggle handshake pulse synchronizer.
+//               Generates one single-cycle dst_pulse per (src_valid && src_ready).
+//               No destination backpressure; destination must accept all pulses.
+//               Both local resets must derive from the same common async reset.
+// -----------------------------------------------------------------------------
 module cdc_pulse_handshake #(
-  parameter integer STAGES = 2
+  parameter int STAGES = 2
 ) (
-  input wire src_clk,
-  input wire src_rst_n,
-  input wire src_valid,
-  output wire src_ready,
-  input wire dst_clk,
-  input wire dst_rst_n,
-  output reg dst_pulse
+  // Source clock domain
+  input  logic src_clk,
+  input  logic src_rst_n,
+  input  logic src_valid,
+  output logic src_ready,
+
+  // Destination clock domain
+  input  logic dst_clk,
+  input  logic dst_rst_n,
+  output logic dst_pulse
 );
 
-  reg req, ack;
-  wire req_sync, ack_sync;
+  logic req;
+  logic ack;
+  logic req_sync;
+  logic ack_sync;
 
+  // ---------------------------------------------------------------------------
+  // Request / Acknowledge Synchronizers
+  // ---------------------------------------------------------------------------
   cdc_sync_bits #(
-    .WIDTH(1),
-    .STAGES(STAGES)
+    .WIDTH  (1),
+    .STAGES (STAGES)
   ) u_req (
-    .dst_clk  (dst_clk),
-    .dst_rst_n(dst_rst_n),
-    .async_i  (req),
-    .sync_o   (req_sync)
+    .dst_clk   (dst_clk),
+    .dst_rst_n (dst_rst_n),
+    .async_i   (req),
+    .sync_o    (req_sync)
   );
 
   cdc_sync_bits #(
-    .WIDTH(1),
-    .STAGES(STAGES)
+    .WIDTH  (1),
+    .STAGES (STAGES)
   ) u_ack (
-    .dst_clk  (src_clk),
-    .dst_rst_n(src_rst_n),
-    .async_i  (ack),
-    .sync_o   (ack_sync)
+    .dst_clk   (src_clk),
+    .dst_rst_n (src_rst_n),
+    .async_i   (ack),
+    .sync_o    (ack_sync)
   );
 
+  // ---------------------------------------------------------------------------
+  // Source Domain Logic
+  // ---------------------------------------------------------------------------
   assign src_ready = src_rst_n && (req == ack_sync);
 
-  always @(posedge src_clk or negedge src_rst_n) begin
+  always_ff @(posedge src_clk or negedge src_rst_n) begin
     if (!src_rst_n) begin
       req <= 1'b0;
     end else if (src_valid && src_ready) begin
@@ -45,14 +61,19 @@ module cdc_pulse_handshake #(
     end
   end
 
-  always @(posedge dst_clk or negedge dst_rst_n) begin
+  // ---------------------------------------------------------------------------
+  // Destination Domain Logic
+  // ---------------------------------------------------------------------------
+  always_ff @(posedge dst_clk or negedge dst_rst_n) begin
     if (!dst_rst_n) begin
-      ack <= 1'b0;
+      ack       <= 1'b0;
       dst_pulse <= 1'b0;
     end else begin
       dst_pulse <= (req_sync != ack);
-      if (req_sync != ack) ack <= req_sync;
+      if (req_sync != ack) begin
+        ack <= req_sync;
+      end
     end
   end
 
-endmodule
+endmodule : cdc_pulse_handshake

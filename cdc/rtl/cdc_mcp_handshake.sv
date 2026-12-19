@@ -1,73 +1,91 @@
-// Bundled-data MCP mailbox, one outstanding word. WIDTH >= 1.
-// Bound the physical hold_data -> dst_data path; see docs/CDC教程.md.
-// ACK means destination CONSUMED the word, not merely observed the request.
+// -----------------------------------------------------------------------------
+// Module      : cdc_mcp_handshake
+// Description : Bundled-data multi-cycle path (MCP) mailbox with one
+//               outstanding word (WIDTH >= 1).
+//               ACK toggles only after the destination consumes the word
+//               (dst_valid && dst_ready), ensuring hold_data remains stable
+//               until safely captured and retired.
+//               NOTE: Constrain the hold_data -> dst_data path per
+//                     constraints/README.md.
+// -----------------------------------------------------------------------------
 module cdc_mcp_handshake #(
-  parameter integer WIDTH = 8,
-  parameter integer STAGES = 2
+  parameter int WIDTH  = 8,
+  parameter int STAGES = 2
 ) (
-  input wire                 src_clk,
-  input wire                 src_rst_n,
-  input wire [WIDTH-1:0] src_data,
-  input wire                 src_valid,
-  output wire                src_ready,
-  input wire                 dst_clk,
-  input wire                 dst_rst_n,
-  output reg [WIDTH-1:0] dst_data,
-  output reg                 dst_valid,
-  input wire dst_ready
+  // Source clock domain
+  input  logic             src_clk,
+  input  logic             src_rst_n,
+  input  logic [WIDTH-1:0] src_data,
+  input  logic             src_valid,
+  output logic             src_ready,
+
+  // Destination clock domain
+  input  logic             dst_clk,
+  input  logic             dst_rst_n,
+  output logic [WIDTH-1:0] dst_data,
+  output logic             dst_valid,
+  input  logic             dst_ready
 );
 
-  reg [WIDTH-1:0] hold_data;
+  logic [WIDTH-1:0] hold_data;
+  logic             req;
+  logic             ack;
+  logic             req_sync;
+  logic             ack_sync;
 
-  reg req;
-  reg ack;
-
-  wire req_sync, ack_sync;
-
+  // ---------------------------------------------------------------------------
+  // Request / Acknowledge Synchronizers
+  // ---------------------------------------------------------------------------
   cdc_sync_bits #(
-    .WIDTH(1),
-    .STAGES(STAGES)
+    .WIDTH  (1),
+    .STAGES (STAGES)
   ) u_req (
-    .dst_clk  (dst_clk),
-    .dst_rst_n(dst_rst_n),
-    .async_i  (req),
-    .sync_o   (req_sync)
+    .dst_clk   (dst_clk),
+    .dst_rst_n (dst_rst_n),
+    .async_i   (req),
+    .sync_o    (req_sync)
   );
 
   cdc_sync_bits #(
-    .WIDTH(1),
-    .STAGES(STAGES)
+    .WIDTH  (1),
+    .STAGES (STAGES)
   ) u_ack (
-    .dst_clk  (src_clk),
-    .dst_rst_n(src_rst_n),
-    .async_i  (ack),
-    .sync_o   (ack_sync)
+    .dst_clk   (src_clk),
+    .dst_rst_n (src_rst_n),
+    .async_i   (ack),
+    .sync_o    (ack_sync)
   );
 
+  // ---------------------------------------------------------------------------
+  // Source Domain Logic
+  // ---------------------------------------------------------------------------
   assign src_ready = src_rst_n && (req == ack_sync);
 
-  always @(posedge src_clk or negedge src_rst_n) begin
+  always_ff @(posedge src_clk or negedge src_rst_n) begin
     if (!src_rst_n) begin
       hold_data <= '0;
-      req <= 1'b0;
+      req       <= 1'b0;
     end else if (src_valid && src_ready) begin
       hold_data <= src_data;
-      req <= ~req;
+      req       <= ~req;
     end
   end
 
-  always @(posedge dst_clk or negedge dst_rst_n) begin
+  // ---------------------------------------------------------------------------
+  // Destination Domain Logic
+  // ---------------------------------------------------------------------------
+  always_ff @(posedge dst_clk or negedge dst_rst_n) begin
     if (!dst_rst_n) begin
-      dst_data <= '0;
+      dst_data  <= '0;
       dst_valid <= 1'b0;
-      ack <= 1'b0;
+      ack       <= 1'b0;
     end else if (dst_valid) begin
       if (dst_ready) begin
         dst_valid <= 1'b0;
-        ack <= req_sync;
+        ack       <= req_sync;
       end
     end else if (req_sync != ack) begin
-      dst_data <= hold_data;
+      dst_data  <= hold_data;
       dst_valid <= 1'b1;
     end
   end
@@ -75,9 +93,9 @@ module cdc_mcp_handshake #(
   // synthesis translate_off
   initial begin
     if (WIDTH < 1) begin
-      $fatal(1, "WIDTH must be >= 1");
+      $fatal(1, "cdc_mcp_handshake: WIDTH (%0d) must be >= 1", WIDTH);
     end
   end
-
   // synthesis translate_on
-endmodule
+
+endmodule : cdc_mcp_handshake

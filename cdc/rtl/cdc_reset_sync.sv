@@ -1,15 +1,21 @@
-// Asynchronous assertion, local-clock synchronous release. STAGES >= 2.
+// -----------------------------------------------------------------------------
+// Module      : cdc_reset_sync
+// Description : Reset synchronizer with asynchronous assertion and synchronous
+//               de-assertion to the local clock domain.
+//               Requires STAGES >= 2.
+// -----------------------------------------------------------------------------
 module cdc_reset_sync #(
-  parameter integer STAGES = 2
+  parameter int STAGES = 2
 ) (
-  input wire clk,
-  input wire arst_n,
-  output wire rst_n
+  input  logic clk,
+  input  logic arst_n,
+  output logic rst_n
 );
 
-  (* ASYNC_REG = "TRUE", SHREG_EXTRACT = "NO" *) reg [STAGES-1:0] pipe;
+  (* ASYNC_REG = "TRUE", SHREG_EXTRACT = "NO" *)
+  logic [STAGES-1:0] pipe;
 
-  always @(posedge clk or negedge arst_n) begin
+  always_ff @(posedge clk or negedge arst_n) begin
     if (!arst_n) begin
       pipe <= '0;
     end else begin
@@ -22,9 +28,9 @@ module cdc_reset_sync #(
   // synthesis translate_off
   initial begin
     if (STAGES < 2) begin
-      $fatal(1, "STAGES must be >= 2");
+      $fatal(1, "cdc_reset_sync: STAGES (%0d) must be >= 2", STAGES);
     end
   end
-
   // synthesis translate_on
-endmodule
+
+endmodule : cdc_reset_sync

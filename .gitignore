@@ -1,0 +1,20 @@
+# QuestaSim / ModelSim build & wave artifacts
+work/
+transcript
+*.wlf
+*.vstf
+modelsim.ini
+
+# Icarus Verilog & general simulation artifacts
+*.vvp
+*.vcd
+*.fst
+*.lxt
+*.lxt2
+*.log
+
+# Build / result directories
+sim/build/
+sim/results/
+tmp/
+__pycache__/

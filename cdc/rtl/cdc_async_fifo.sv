@@ -1,104 +1,131 @@
-// Gray-pointer asynchronous FIFO, DEPTH = 2**ADDR_WIDTH, ADDR_WIDTH >= 1.
-// Small register/distributed-RAM implementation with ASYNCHRONOUS read (FWFT).
-// Do not substitute a synchronous-read block RAM without adapting the interface.
+// -----------------------------------------------------------------------------
+// Module      : cdc_async_fifo
+// Description : Gray-pointer asynchronous FIFO with DEPTH = 2**ADDR_WIDTH
+//               (ADDR_WIDTH >= 1, WIDTH >= 1).
+//               Implemented with registers/distributed RAM and asynchronous
+//               read (FWFT). Do NOT substitute a synchronous-read block RAM
+//               without adapting the read interface.
+// -----------------------------------------------------------------------------
 module cdc_async_fifo #(
-  parameter integer WIDTH = 8,
-  parameter integer ADDR_WIDTH = 3,
-  parameter integer STAGES = 2
+  parameter int WIDTH      = 8,
+  parameter int ADDR_WIDTH = 3,
+  parameter int STAGES     = 2
 ) (
-  input wire                 wclk,
-  input wire                 wrst_n,
-  input wire [WIDTH-1:0] wdata,
-  input wire                 wvalid,
-  output wire                wready,
-  input wire                 rclk,
-  input wire                 rrst_n,
-  output wire [WIDTH-1:0] rdata,
-  output wire                rvalid,
-  input wire                 rready
+  // Write clock domain
+  input  logic             wclk,
+  input  logic             wrst_n,
+  input  logic [WIDTH-1:0] wdata,
+  input  logic             wvalid,
+  output logic             wready,
+
+  // Read clock domain
+  input  logic             rclk,
+  input  logic             rrst_n,
+  output logic [WIDTH-1:0] rdata,
+  output logic             rvalid,
+  input  logic             rready
 );
 
-  localparam integer PTR_WIDTH = ADDR_WIDTH + 1;
-  localparam [PTR_WIDTH-1:0] FULL_MASK = {
-    2'b11,
-    {(ADDR_WIDTH - 1){1'b0}}
-  };
+  localparam int                   DEPTH     = 1 << ADDR_WIDTH;
+  localparam int                   PTR_WIDTH = ADDR_WIDTH + 1;
+  localparam logic [PTR_WIDTH-1:0] FULL_MASK = PTR_WIDTH'(2'b11) << (ADDR_WIDTH - 1);
 
-  reg [WIDTH-1:0] mem [0:(1 << ADDR_WIDTH) - 1];
+  logic [WIDTH-1:0]     mem [0:DEPTH-1];
 
-  reg [PTR_WIDTH-1:0] wbin;
-  reg [PTR_WIDTH-1:0] rbin;
-  reg [PTR_WIDTH-1:0] wgray;
-  reg [PTR_WIDTH-1:0] rgray;
+  logic [PTR_WIDTH-1:0] wbin;
+  logic [PTR_WIDTH-1:0] rbin;
+  logic [PTR_WIDTH-1:0] wgray;
+  logic [PTR_WIDTH-1:0] rgray;
+  logic [PTR_WIDTH-1:0] wgray_sync;
+  logic [PTR_WIDTH-1:0] rgray_sync;
 
-  wire [PTR_WIDTH-1:0] wgray_sync, rgray_sync;
+  logic                 w_en;
+  logic                 r_en;
+  logic [PTR_WIDTH-1:0] wbin_next;
+  logic [PTR_WIDTH-1:0] rbin_next;
+  logic [PTR_WIDTH-1:0] wgray_next;
+  logic [PTR_WIDTH-1:0] rgray_next;
 
-  wire [PTR_WIDTH-1:0] wnext = wbin + {
-    {(PTR_WIDTH - 1){1'b0}},
-    (wvalid && wready)
-  };
-
-  wire [PTR_WIDTH-1:0] rnext = rbin + {
-    {(PTR_WIDTH - 1){1'b0}},
-    (rvalid && rready)
-  };
-
+  // ---------------------------------------------------------------------------
+  // Gray Pointer Synchronizers
+  // ---------------------------------------------------------------------------
   cdc_sync_bits #(
-    .WIDTH(PTR_WIDTH),
-    .STAGES(STAGES)
+    .WIDTH  (PTR_WIDTH),
+    .STAGES (STAGES)
   ) u_wptr (
-    .dst_clk  (rclk),
-    .dst_rst_n(rrst_n),
-    .async_i  (wgray),
-    .sync_o   (wgray_sync)
+    .dst_clk   (rclk),
+    .dst_rst_n (rrst_n),
+    .async_i   (wgray),
+    .sync_o    (wgray_sync)
   );
 
   cdc_sync_bits #(
-    .WIDTH(PTR_WIDTH),
-    .STAGES(STAGES)
+    .WIDTH  (PTR_WIDTH),
+    .STAGES (STAGES)
   ) u_rptr (
-    .dst_clk  (wclk),
-    .dst_rst_n(wrst_n),
-    .async_i  (rgray),
-    .sync_o   (rgray_sync)
+    .dst_clk   (wclk),
+    .dst_rst_n (wrst_n),
+    .async_i   (rgray),
+    .sync_o    (rgray_sync)
   );
 
-  assign wready = wrst_n && (wgray != (rgray_sync ^ FULL_MASK));
-  assign rvalid = rrst_n && (rgray != wgray_sync);
-  assign rdata = mem[rbin[ADDR_WIDTH-1:0]];
+  // ---------------------------------------------------------------------------
+  // Status, Next-Pointer & Data Path
+  // ---------------------------------------------------------------------------
+  assign wready     = wrst_n && (wgray != (rgray_sync ^ FULL_MASK));
+  assign rvalid     = rrst_n && (rgray != wgray_sync);
+  assign rdata      = mem[rbin[ADDR_WIDTH-1:0]];
 
-  always @(posedge wclk) begin
-    if (wvalid && wready) begin
+  assign w_en       = wvalid && wready;
+  assign r_en       = rvalid && rready;
+  assign wbin_next  = wbin + PTR_WIDTH'(w_en);
+  assign rbin_next  = rbin + PTR_WIDTH'(r_en);
+  assign wgray_next = wbin_next ^ (wbin_next >> 1);
+  assign rgray_next = rbin_next ^ (rbin_next >> 1);
+
+  // ---------------------------------------------------------------------------
+  // Write Domain Logic
+  // ---------------------------------------------------------------------------
+  always_ff @(posedge wclk) begin
+    if (w_en) begin
       mem[wbin[ADDR_WIDTH-1:0]] <= wdata;
     end
   end
 
-  always @(posedge wclk or negedge wrst_n) begin
+  always_ff @(posedge wclk or negedge wrst_n) begin
     if (!wrst_n) begin
       wbin  <= '0;
       wgray <= '0;
     end else begin
-      wbin  <= wnext;
-      wgray <= wnext ^ (wnext >> 1);
+      wbin  <= wbin_next;
+      wgray <= wgray_next;
     end
   end
 
-  always @(posedge rclk or negedge rrst_n) begin
+  // ---------------------------------------------------------------------------
+  // Read Domain Logic
+  // ---------------------------------------------------------------------------
+  always_ff @(posedge rclk or negedge rrst_n) begin
     if (!rrst_n) begin
       rbin  <= '0;
       rgray <= '0;
     end else begin
-      rbin  <= rnext;
-      rgray <= rnext ^ (rnext >> 1);
+      rbin  <= rbin_next;
+      rgray <= rgray_next;
     end
   end
 
   // synthesis translate_off
   initial begin
     if (WIDTH < 1 || ADDR_WIDTH < 1) begin
-      $fatal(1, "Invalid FIFO parameters");
+      $fatal(
+        1,
+        "cdc_async_fifo: invalid parameters (WIDTH=%0d, ADDR_WIDTH=%0d); require >= 1",
+        WIDTH,
+        ADDR_WIDTH
+      );
     end
   end
-
   // synthesis translate_on
-endmodule
+
+endmodule : cdc_async_fifo
