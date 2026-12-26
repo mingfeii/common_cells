@@ -1,6 +1,88 @@
-# Common Cells — RTL 设计笔记与常用模块库
+# Common Cells — FPGA / 数字 IC 常用 RTL 模块库
 
-本仓库整理了日常数字 IC / FPGA 开发中常用的基础 RTL 模块及自检仿真环境（QuestaSim `sim.tcl`）。下文重点总结 **`reg_slice.sv`** 与 **FWFT FIFO（异步 / 同步）** 的核心实现思路。
+本仓库整理了实际 FPGA / 数字 IC 开发中高频复用的基础 RTL 模块、自检测试平台（QuestaSim `sim.tcl`）以及时序约束模板，力求开箱即用、代码可读、综合友好（支持 Vivado / Quartus BRAM 推理）。
+
+---
+
+## 模块总览索引
+
+### 1. CDC、复位与流水线
+
+| 目录 | 核心模块 | 功能说明 | 仿真入口 |
+|---|---|---|---|
+| [cdc/](cdc/) | `cdc_sync_bits` / `cdc_reset_sync` / `cdc_pulse_handshake` / `cdc_mcp_handshake` / `cdc_gray_counter` / `cdc_fifo_1deep` / `cdc_async_fifo` / `reg_slice` | 完整跨时钟域同步套件 + 全带宽 2-entry Skid Buffer（`reg_slice`） | `cd cdc; do sim.tcl` |
+| [ready_skib/](ready_skib/) | `ready_skid` / `pipeline` | Ready 通道 Skid Buffer 与流水打拍参考 | `cd ready_skib; do sim.tcl` |
+| [pipe_delay/](pipe_delay/) | `pipeline_data_delay` | 参数化多级数据延迟线 | — |
+
+### 2. FIFO
+
+| 目录 | 核心模块 | 功能说明 | 仿真入口 |
+|---|---|---|---|
+| [async_fifo/](async_fifo/) | `async_fifo_fwft` / `async_fifo_style1` / `async_fifo_style2` | BRAM 友好异步 FWFT FIFO + Cummings Style #1 / #2 异步 FIFO（含详细教程与仿真报告） | `cd async_fifo; do sim.tcl` |
+| [sync_fifo_fwft/](sync_fifo_fwft/) | `sync_fifo_fwft` | 单时钟域 BRAM FWFT FIFO（1 拍旁路直通、精确 `DEPTH`、零同地址冲突） | `cd sync_fifo_fwft; do sim.tcl` |
+| [fifo_old/](fifo_old/) | `sc_fifo` / `dc_fifo` / `async_fifo` | 历史基础同步/异步 FIFO 归档 | `cd fifo_old/sfifo; do sim.tcl` |
+
+### 3. 仲裁器
+
+| 目录 | 核心模块 | 功能说明 | 仿真入口 |
+|---|---|---|---|
+| [arbiter/](arbiter/) | `fixed_arbiter` / `rr_arbiter` / `wrr_arbiter` / `matrix_arbiter` | 固定优先级、轮询（RR）、加权轮询（WRR）、矩阵仲裁器 | `cd arbiter; do sim.tcl` |
+
+### 4. AXI4 / AXI-Stream / Avalon 总线与 DMA
+
+| 目录 | 核心模块 | 功能说明 | 仿真入口 |
+|---|---|---|---|
+| [axi4/](axi4/) | `axi4_dma_mm2s` / `axi4_dma_s2mm` / `axi4_lite_slave` / `axis_fifo` / `axis_async_fifo` / `axis_arb_mux` / `axis_demux` / `axis_width_converter` / `axis_gearbox` | AXI4 DMA、AXI4-Lite 从机、AXI-Stream 全套流控与位宽/变速箱转换 | `cd axi4; do sim.tcl` |
+| [axi4_hp/](axi4_hp/) | `axi4_hp_dma_mm2s` / `axi4_hp_dma_s2mm` / `axi4_multi_id_slave` / `axi4_n_to_1_interconnect` | 高性能多 ID AXI4 DMA 与 N-to-1 互联 | `cd axi4_hp; do sim.tcl` |
+| [axi4_utils/](axi4_utils/) | `axi4_reg_slice` / `axi4_lite_reg_slice` / `axi4_burst_splitter` / `axi4_lite_interconnect` / `axi4_to_axi4_lite` / `axi4_async_bridge` | **AXI 总线拼图**：5 通道打拍器、4KB 边界 & 最大 Burst 拆分器、1-to-N AXI-Lite 译码互联（含 DECERR）、AXI4→AXI-Lite 协议桥、5 通道异步时钟桥 | `cd axi4_utils; do sim.tcl` |
+| [AXI/](AXI/) | `axi_full_to_half_duplex` / `axi_master` / `axi_uart` / `ddr3_wrapper` / `memory_tester` | DDR3 读写测试器、AXI-UART 读桥与板级工程组件 | 见各子目录 `sim.tcl` |
+| [avalon/](avalon/) | `dma_read` / `dma_write` / `new_signle_dma_burst_dynamic` | Intel Avalon-MM 动态 Burst DMA 读写组件 | 见各子目录 `sim.tcl` |
+
+### 5. 存储、Cache 与检错纠错
+
+| 目录 | 核心模块 | 功能说明 | 仿真入口 |
+|---|---|---|---|
+| [Cache/](Cache/) | `dm_cache` / `set_assoc_cache` | 直接映射 Cache 与组相联 Cache | `cd Cache; do sim.tcl` |
+| [ecc/](ecc/) | `ecc_secded_enc` / `ecc_secded_dec` / `ecc_secded_ram` | 参数化 **SECDED 扩展汉明码**（纠 1 检 2，支持任意位宽 8/16/32/64/128 bit）+ ECC-BRAM 封装与错误计数 | `cd ecc; do sim.tcl` |
+| [crc/](crc/) | `crc_parallel` | 参数化并行 CRC 引擎（支持 CRC-32 / CRC-16 等，零气泡背靠背包） | `cd crc; do sim.tcl` |
+
+### 6. 外设与板级 IO
+
+| 目录 | 核心模块 | 功能说明 | 仿真入口 |
+|---|---|---|---|
+| [uart/](uart/) | `uart_tx` / `uart_rx` / `uart_top` | 通用串口收发器 | `cd uart; do sim.tcl` |
+| [spi_master/](spi_master/) | `spi_master_core` / `spi_master_top` | 通用 SPI 主机（支持 4 种模式） | `cd spi_master; do sim.tcl` |
+| [spi_controller/](spi_controller/) | `spi_slave_top` / `spi_packet_rx` / `spi_packet_tx` / `spi_dma_*` | 带帧包校验与 DMA 的 SPI 控制器 | `cd spi_controller; do sim.tcl` |
+| [i2c/](i2c/) | `i2c_master_core` / `i2c_master_top` / `i2c_slave` | I2C 主/从控制器 | `cd i2c; do sim.tcl` |
+| [misc_io/](misc_io/) | `debounce` / `pulse_measure` / `pwm_gen` | 按键消抖、脉宽/周期测量、PWM 发生器 | `cd misc_io; do sim.tcl` |
+
+### 7. 数学运算与 DSP
+
+| 目录 | 核心模块 | 功能说明 | 仿真入口 |
+|---|---|---|---|
+| [dsp_math/](dsp_math/) | `cordic_pipe` / `sqrt_pipe` | 流水线 CORDIC 与开方运算器 | `cd dsp_math; do sim.tcl` |
+| [newton_div/](newton_div/) | `newton_div_pipe` / `newton_div_fixed_pipe` / `newton_div_dual_pipe` | 牛顿迭代流水线除法器（单路/定点/双路） | `cd newton_div; do sim.tcl` |
+
+### 8. 图像与视频处理
+
+| 目录 | 核心模块 | 功能说明 | 仿真入口 |
+|---|---|---|---|
+| [line_buffer/](line_buffer/) | `line_buffer` / `sliding_window` | 参数化 BRAM 多行缓存 + `N x N` 2D 滑窗（支持 `ZERO` / `REPLICATE` / `MIRROR` 边界填充与自动帧尾刷新） | `cd line_buffer; do sim.tcl` |
+| [video_utils/](video_utils/) | `video_timing_gen` / `video_tpg` / `video_native_to_axis` / `video_axis_to_native` | 视频时序发生器（VTG）、测试图发生器（TPG）、Native Video ↔ AXI-Stream Video 异步时钟桥 | `cd video_utils; do sim.tcl` |
+| [raw10_unpack/](raw10_unpack/) | `unpack_raw` | MIPI CSI-2 RAW10 解包器 | `cd raw10_unpack; do sim.tcl` |
+| [jpeg-rtl/](jpeg-rtl/) | `jpeg_422_core` / `raw2yuv_top` / `dct_2d_top` / `quantizer` / `rle_zigzag_top` / `huffman_encoder` / `jpeg_dma_top` | 完整硬件 JPEG 4:2:2 编码链路（Bayer → YUV → DCT → 量化 → ZigZag/RLE → Huffman → JFIF → DMA） | 见各子目录 `sim.tcl` |
+
+### 9. 时序约束模板
+
+| 目录 | 核心文件 | 功能说明 |
+|---|---|---|
+| [timing_constraints/](timing_constraints/) | `altera_quartus_io_template.sdc` / `xilinx_vivado_io_template.xdc` | Quartus SDC 与 Vivado XDC 常用 IO/时钟约束模板 |
+
+---
+
+## 核心设计笔记
+
+下文重点总结 **`reg_slice.sv`** 与 **FWFT FIFO（异步 / 同步）** 的核心实现思路。
 
 ---
 
