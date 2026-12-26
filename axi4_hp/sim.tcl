@@ -15,7 +15,9 @@ vlog -sv \
     ./rtl/axi4_hp_dma_mm2s.sv \
     ./rtl/axi4_hp_dma_s2mm.sv \
     ./rtl/axi4_multi_id_slave.sv \
-    ./tb/tb_axi4_hp.sv
+    ./rtl/axi4_n_to_1_interconnect.sv \
+    ./tb/tb_axi4_hp.sv \
+    ./tb/tb_axi4_interconnect.sv
 
 vsim -voptargs=+acc work.tb_axi4_hp
 

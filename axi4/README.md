@@ -10,14 +10,18 @@
 axi4/
 ├── rtl/
 │   ├── axi4_lite_slave.sv       # AXI4-Lite 从机寄存器桥（AW/W 完全解耦 + WSTRB）
-│   ├── axis_fifo.sv             # AXI4-Stream FIFO（封装 sync_fifo_fwft，支持 TKEEP/TLAST）
+│   ├── axis_fifo.sv             # AXI4-Stream 同步 FIFO（封装 sync_fifo_fwft）
+│   ├── axis_async_fifo.sv       # AXI4-Stream 跨时钟域异步 FIFO（封装 async_fifo_fwft）
+│   ├── axis_arb_mux.sv          # AXI4-Stream N-to-1 锁包轮询合路器（TLAST 保护）
+│   ├── axis_demux.sv            # AXI4-Stream 1-to-N 分发器（按 tdest 路由）
 │   ├── axis_width_converter.sv  # 整数倍 AXI4-Stream 位宽转换器（Upsizer/Downsizer）
 │   ├── axis_gearbox.sv          # 任意字节整数倍（非整数比）无气泡流式位宽转换器（如 64b<->24b）
 │   ├── axi4_dma_mm2s.sv         # AXI4 Memory-Mapped 读 -> AXI4-Stream DMA 引擎（自动 4KB 拆包）
 │   └── axi4_dma_s2mm.sv         # AXI4-Stream -> AXI4 Memory-Mapped 写 DMA 引擎（自动 4KB 拆包）
 ├── tb/
 │   ├── tb_axi4_suite.sv         # Lite + AXIS + DMA 综合自检 Testbench
-│   └── tb_axis_gearbox.sv       # Gearbox 8B<->3B 零气泡与串级环回自检 Testbench
+│   ├── tb_axis_gearbox.sv       # Gearbox 8B<->3B 零气泡与串级环回自检 Testbench
+│   └── tb_axis_interconnect.sv  # 2路合路 -> 异步跨时钟 FIFO -> 2路分发闭环自检
 ├── sim.tcl                      # QuestaSim 一键仿真脚本（支持 suite / gearbox / all）
 ├── wave.do                      # 综合套件波形配置
 ├── wave_gearbox.do              # Gearbox 波形配置
@@ -65,6 +69,11 @@ axi4/
    - 取 `BUF_BYTES = 8 + 3 + 3 - 1 = 13` 字节后，每当 `cnt <= 2 * OUT - 1 = 5` 时，剩余空位 `13 - 5 = 8 >= IN`，模块会**自动在吐出 3 字节的同一拍收进下一笔 8 字节**，且 **`s_axis_tready` 完全不依赖 `m_axis_tready`**（零组合反压环路、高主频易收敛），实现 **100% 零气泡**。
    - 对偶地，`3B -> 8B` 时 `BUF_BYTES` 同样为 `13` 字节，在 `cnt = 10` 时空位仍有 `13 - 10 = 3 >= IN`，输入端 `s_axis_tready` 恒为 `1`（100% 零输入气泡）。
 2. **数据通路**：低位优先（LSB-first）移位拼接——输出永远直接取 `buf_mem[OUT_BYTES*8 - 1 : 0]`（纯寄存器输出）；当 `m_fire` 时先整体右移 `OUT_BYTES` 字节，当 `s_fire` 时从 `insert_pos = cnt - pop_bytes` 处写入新字节；支持 `TKEEP` 与 `TLAST` 尾包自动冲刷。
+
+#### `axis_async_fifo.sv` / `axis_arb_mux.sv` / `axis_demux.sv`（流式互联三件套）
+- **`axis_async_fifo.sv`**：直接封装 [async_fifo_fwft.sv](../async_fifo/rtl/fwft/async_fifo_fwft.sv)，将 `{TLAST, TKEEP, TDATA}` 打包跨时钟域传输（BRAM 友好、零气泡 FWFT），并在写时钟域引出 `s_almost_full` 与 `s_used_words`，适用于“传感器像素时钟域 <-> DDR/系统时钟域”桥接。
+- **`axis_arb_mux.sv`（N-to-1 锁包轮询合路）**：采用 Round-Robin 指针 `rr_ptr` 保证多路公平调度；一旦某路获胜，立即置位 `locked <= 1` 锁死通道直到该包最后一个有效节拍（`m_axis_tvalid && m_axis_tready && m_axis_tlast`）完成才释放并推进 `rr_ptr`，彻底避免多路数据包交错打乱；同时输出 `m_axis_tid` 标识来源通道。
+- **`axis_demux.sv`（1-to-N 分发）**：根据 `s_axis_tdest` 将输入流零延迟路由至对应输出端口，并仅回传目标端口的 `m_axis_tready`。
 
 ---
 

@@ -11,14 +11,16 @@
 ```text
 axi4_hp/
 ├── rtl/
-│   ├── axi4_hp_dma_mm2s.sv    # 高性能读 DMA（AR/R 解耦 + 端到端 Credit 流控 + Outstanding）
-│   ├── axi4_hp_dma_s2mm.sv    # 高性能写 DMA（AW/W/B 三通道流水解耦 + Outstanding）
-│   └── axi4_multi_id_slave.sv # 多主机 Multi-ID 流水线 AXI4-Full 从机（BRAM + AWID/ARID 精确回传）
+│   ├── axi4_hp_dma_mm2s.sv         # 高性能读 DMA（AR/R 解耦 + 端到端 Credit 流控 + Outstanding）
+│   ├── axi4_hp_dma_s2mm.sv         # 高性能写 DMA（AW/W/B 三通道流水解耦 + Outstanding）
+│   ├── axi4_multi_id_slave.sv      # 多主机 Multi-ID 流水线 AXI4-Full 从机（BRAM + AWID/ARID 精确回传）
+│   └── axi4_n_to_1_interconnect.sv # N-to-1 多主机 Multi-ID 聚合互联（自动扩展 ID + AW/W 保序）
 ├── tb/
-│   └── tb_axi4_hp.sv          # 自检 Testbench（验证峰值 Outstanding=4 + 4 路不同 ID 并发）
-├── sim.tcl                    # QuestaSim 一键仿真脚本
-├── wave.do                    # QuestaSim 分组波形配置
-└── README.md                  # 本设计文档
+│   ├── tb_axi4_hp.sv               # 高性能 DMA + Multi-ID 从机自检 Testbench
+│   └── tb_axi4_interconnect.sv     # 2 主机并发经 Interconnect 访问 Multi-ID 从机自检
+├── sim.tcl                         # QuestaSim 一键仿真脚本
+├── wave.do                         # QuestaSim 分组波形配置
+└── README.md                       # 本设计文档
 ```
 
 ---
@@ -78,6 +80,19 @@ axi4_hp/
   - `u_ar_fifo` 接收来自不同主机的多笔 `{arid, addr, len, burst}`；
   - 读地址生成器每拍发起 1 次同步 BRAM 读，并将 `{pipe_id, pipe_last}` 与 1 拍后的 `ram_rdata` 打包送入 8 深的 `u_r_fifo`（`sync_fifo_fwft`，保留 `r_fifo_count <= 5` 余量吸收流水线）；
   - 即使连续两笔 `AR` 来自**完全不同的 `ARID`**，输出端 `R` 通道依然保持每拍 1 字、零气泡，且**每一拍 `RDATA` 都精确标注对应的 `s_axi_rid`**。
+
+---
+
+### 4. N-to-1 多主机 Multi-ID 聚合互联：`axi4_n_to_1_interconnect.sv`
+
+```text
+  Master 0 (S_ID_W) --+                                        +--> m_axi_aw/ar (ID = {master_idx, s_id})
+                      +--> [Round-Robin Arb + u_w_owner_fifo] -+
+  Master 1 (S_ID_W) --+                                        +<-- m_axi_b/r   (按 ID 高位精准路由回原 Master)
+```
+
+- **ID 高位自动扩展**：输出端 `M_ID_WIDTH = S_ID_WIDTH + log2(NUM_MASTERS)`，在 `AW`/`AR` 获胜时将主机编号拼入 `AWID`/`ARID` 高位；下游从机返回 `B`/`R` 时，互联直接解码 `BID`/`RID` 高位路由回对应主机并剥离高位还原原始 `S_ID_WIDTH`。
+- **`u_w_owner_fifo` 保证 AXI4 写数据严格保序**：AXI4 规范允许 `AW` 提前于 `W` 发出，但多主机聚合后的 `W` 突发必须严格按照 `AW` 获胜顺序送入从机。每当 `AW` 握手成功，互联将获胜主机编号压入 `u_w_owner_fifo`（`sync_fifo_fwft`），`W` 通道按队首编号直通对应主机的 `WDATA` 直到 `WLAST` 才弹出，既支持 `AW` 提前排队又绝不串数据。
 
 ---
 

@@ -39,7 +39,7 @@ newton_div/
    $$x_{k+1} = x_k \cdot (2 - d \cdot x_k)$$
    设相对误差 $\epsilon_k = 1 - d \cdot x_k$，则 $\epsilon_{k+1} = \epsilon_k^2$（**二次收敛**）。
 3. **64 项初值查找表（LUT）+ 3 次迭代**：
-   - 取 $D[30:25]$（6 bit）查 64 项 ROM（**Q2.34** 格式，36 bit，其中 $2.0 = 2^{35} = \text{36'h8\_0000\_0000}$），初始误差 $|\epsilon_0| < 2^{-7}$。
+   - 取 $D[30:25]$（6 bit）查 64 项 ROM（**Q2.34** 格式，36 bit，其中 $2.0 = 2^{35} =$ `36'h8_0000_0000`），初始误差 $|\epsilon_0| < 2^{-7}$。
    - 第 1 次迭代：$|\epsilon_1| < 2^{-14}$；
    - 第 2 次迭代：$|\epsilon_2| < 2^{-28}$；
    - 第 3 次迭代：$|\epsilon_3| < 2^{-56}$（受限于 Q2.34 截断，最终相对误差 $< 2^{-33}$）。
@@ -78,7 +78,7 @@ newton_div/
 
 ## 四、任意位宽 0-LSB 精确版 (`newton_div_fixed_pipe.sv`，如 53-bit `S32.20` / 64-bit `S39.24`)
 
-[newton_div_fixed_pipe.sv](rtl/newton_div_fixed_pipe.sv) 已升级为**全参数化 `generate` 任意位宽架构**，直接计算同格式定点商 $Q = \text{trunc}((A \cdot 2^{\text{FRAC\_WIDTH}}) / B)$：
+[newton_div_fixed_pipe.sv](rtl/newton_div_fixed_pipe.sv) 已升级为**全参数化 `generate` 任意位宽架构**，直接计算同格式定点商 $Q = \mathrm{trunc}((A \cdot 2^{F}) / B)$（$F =$ `FRAC_WIDTH`）：
 - **彻底解除 58-bit 上限**：编译期根据 `DATA_WIDTH` 自动推导所需牛顿迭代次数 `NUM_ITERS` 与内部精度 `PREC = DATA_WIDTH + 4`（总延迟 `2*NUM_ITERS + 5` 拍）：
   - `DATA_WIDTH <= 54`（如 32-bit、`53-bit S32.20`）：自动生成 3 次迭代（11 拍）；
   - `DATA_WIDTH <= 110`（如 **64-bit `S39.24`**、80-bit）：自动生成 4 次迭代（13 拍）；
@@ -93,7 +93,7 @@ newton_div/
 
 - **彻底解除位宽上限**：`N`（分子）、`M`（分母）、`FRAC_WIDTH`、`RECIP_FBIT` 全参数化——无论是 `53-bit (S32.20)`、`64-bit (S39.24)` 还是 `80/96/128-bit`，**直接改参数即可，完全不需要改 RTL 代码**。
 - **共享倒数省近一半 DSP**：两路分子共用同一套 `RECIP_FBIT`（默认 24~28 bit）2 次牛顿迭代，且乘/减拆拍（10 拍延迟，II = 1，极易上高主频）。
-- **相对精度可控**：误差严格 $\le 2^{-\text{RECIP\_FBIT}}$（`RECIP_FBIT=24` 约 $6 \times 10^{-8}$，`RECIP_FBIT=28` 约 $3.7 \times 10^{-9}$）。
+- **相对精度可控**：误差严格 $\le 2^{-R}$（$R =$ `RECIP_FBIT`，默认 24 时约 $6 \times 10^{-8}$，28 时约 $3.7 \times 10^{-9}$）。
 - **工业级保护**：完整 `valid/ready` 非阻塞握手 + 独立 `m_overflow_a/b` 饱和钳位 + `m_div_zero` + `s_user/m_user`。
 
 ### 三款模块选型速查
@@ -102,7 +102,7 @@ newton_div/
 |---|---|---|---|---|
 | `newton_div_pipe` | 32-bit 整数 | 0 LSB（商+余数全精确） | 中 | 通用 32-bit 精确整除 |
 | `newton_div_fixed_pipe` | **任意位宽（8~128+ bit，自动增减迭代次数）** | 0 LSB（100% 比特精确） | 较高 | 需要 0 LSB 精确的任意位宽定点单路除法 |
-| **`newton_div_dual_pipe`** | **任意位宽（无上限）** | **$2^{-\text{RECIP\_FBIT}}$ 可配** | **极低（双路共享）** | **定位/质心/相机投影 ($X/Z, Y/Z$) 首选！** |
+| **`newton_div_dual_pipe`** | **任意位宽（无上限）** | **$2^{-R}$ 可配（`RECIP_FBIT`）** | **极低（双路共享）** | **定位/质心/相机投影 ($X/Z, Y/Z$) 首选！** |
 
 ---
 

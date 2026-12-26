@@ -6,7 +6,7 @@
 
 1. **彻底消除外部 `sclk` 双边沿时钟树与 `cs_n` 异步复位隐患**：
    - 原代码直接使用 `always @(posedge sclk ...)`、`always @(negedge sclk ...)` 以及 `posedge cs_n` 做异步复位，存在跨时钟域亚稳态与毛刺风险。
-   - 重构后全模块统一运行在单时钟域 `sys_clk` 下，对 `sclk`、`cs_n`、`mosi` 施加两级 `(* ASYNC_REG = "TRUE" *)` 同步并检测升降沿（要求 $f_{\text{sys\_clk}} \ge 4 \times f_{\text{sclk}}$，推荐 $\ge 6\times$）。
+   - 重构后全模块统一运行在单时钟域 `sys_clk` 下，对 `sclk`、`cs_n`、`mosi` 施加两级 `(* ASYNC_REG = "TRUE" *)` 同步并检测升降沿（要求 $f_{\mathrm{sys}} \ge 4 \times f_{\mathrm{sclk}}$，推荐 $\ge 6\times$）。
 2. **完整支持全部 4 种 SPI 模式（Mode 0 / 1 / 2 / 3）**：
    - `CPOL = control[4]`，`CPHA = control[3]`：
      - `leading_edge  = CPOL ? sclk_fall : sclk_rise`

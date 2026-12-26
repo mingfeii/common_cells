@@ -36,7 +36,9 @@ i2c/
 
 每个 SCL 周期均匀划分为 **4 个四分之一周期（Q0 / Q1 / Q2 / Q3）**：
 
-$$f_{\text{SCL}} = \frac{f_{\text{clk}}}{4 \times (\text{cfg\_clk\_div} + 1)}$$
+$$f_{\mathrm{SCL}} = \frac{f_{\mathrm{clk}}}{4 \times (N_{\mathrm{div}} + 1)}$$
+
+（其中 $N_{\mathrm{div}}$ 为寄存器 `cfg_clk_div` 的值。）
 
 示例（$f_{\text{clk}} = 100\text{ MHz}$）：
 - **Standard-mode (100 kHz)**：`cfg_clk_div = 249`

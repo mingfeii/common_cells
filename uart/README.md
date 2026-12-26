@@ -33,7 +33,9 @@ uart/
 
 采用标准 **16 倍过采样**（每 1 bit = 16 个 `tick_16x`）：
 
-$$\text{BaudRate} = \frac{f_{\text{clk}}}{16 \times (\text{cfg\_baud\_div} + 1)}$$
+$$\mathrm{BaudRate} = \frac{f_{\mathrm{clk}}}{16 \times (N_{\mathrm{div}} + 1)}$$
+
+（其中 $N_{\mathrm{div}}$ 为寄存器 `cfg_baud_div` 的值。）
 
 示例（$f_{\text{clk}} = 100\text{ MHz}$）：
 - `115200 bps`：`cfg_baud_div = round(100_000_000 / (16 * 115200)) - 1 = 53`（误差 0.47%）

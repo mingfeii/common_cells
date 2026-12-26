@@ -34,9 +34,9 @@
 
 设板级时钟到外部芯片的走线延时为 $T_{\text{clk,ext}}$，到 FPGA 引脚的走线延时为 $T_{\text{clk,fpga}}$，数据线 PCB 延时为 $T_{\text{data,pcb}}$：
 
-$$\text{input\_delay\_max} = T_{\text{co,max}} + T_{\text{data,pcb,max}} + (T_{\text{clk,ext,max}} - T_{\text{clk,fpga,min}})$$
+$$T_{\mathrm{in,max}} = T_{\mathrm{co,max}} + T_{\mathrm{data,pcb,max}} + (T_{\mathrm{clk,ext,max}} - T_{\mathrm{clk,fpga,min}})$$
 
-$$\text{input\_delay\_min} = T_{\text{co,min}} + T_{\text{data,pcb,min}} + (T_{\text{clk,ext,min}} - T_{\text{clk,fpga,max}})$$
+$$T_{\mathrm{in,min}} = T_{\mathrm{co,min}} + T_{\mathrm{data,pcb,min}} + (T_{\mathrm{clk,ext,min}} - T_{\mathrm{clk,fpga,max}})$$
 
 > **快速记忆**：
 > - **`-max` 管 Setup（越慢越危险）**：数据走最慢（$T_{\text{co,max}} + T_{\text{data,max}}$），外部时钟最慢、FPGA 时钟最快。
@@ -124,9 +124,9 @@ set_false_path -hold  -fall_from [get_clocks virt_rx_clk] -fall_to [get_clocks r
 
 ### 通用公式（记住 `-min` 前面的负号！）
 
-$$\text{output\_delay\_max} = T_{\text{su,ext}} + T_{\text{data,pcb,max}} - (T_{\text{clk,ext,min}} - T_{\text{clk,fpga,max}})$$
+$$T_{\mathrm{out,max}} = T_{\mathrm{su,ext}} + T_{\mathrm{data,pcb,max}} - (T_{\mathrm{clk,ext,min}} - T_{\mathrm{clk,fpga,max}})$$
 
-$$\text{output\_delay\_min} = -T_{\text{h,ext}} + T_{\text{data,pcb,min}} - (T_{\text{clk,ext,max}} - T_{\text{clk,fpga,min}})$$
+$$T_{\mathrm{out,min}} = -T_{\mathrm{h,ext}} + T_{\mathrm{data,pcb,min}} - (T_{\mathrm{clk,ext,max}} - T_{\mathrm{clk,fpga,min}})$$
 
 **为什么 `-min` 是 $-T_{\text{h,ext}}$（负数）？**
 - 外部芯片要求数据在时钟沿**之后**继续保持 $T_{\text{h,ext}}$ 不变。

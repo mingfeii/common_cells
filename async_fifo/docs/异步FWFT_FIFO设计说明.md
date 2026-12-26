@@ -86,7 +86,7 @@ end
 
 1. **Gray 转 Binary 相减求 `used_words`**：
    - 在写时钟域 `wclk` 中，将两级同步后的读灰码指针 `synced_rgray` 还原为二进制 `synced_rbin`：
-     $$\text{used\_words} = \text{wbin} - \text{synced\_rbin}$$
+     $$N_{\mathrm{used}} = \mathrm{wbin} - \mathrm{rbin}_{\mathrm{sync}}$$
    - 因为 `wbin` 与 `synced_rbin` 均为 `(ADDR_WIDTH + 1)` 位无符号数，回绕时自动满足模运算，结果精确落在 `[0, DEPTH]`。
 2. **保守性（Pessimistic）保证绝不漏报**：
    - 由于 `synced_rgray` 比真实读指针滞后 2 个 `wclk` 周期，`used_words` 只会**略微偏大**（偏保守），绝不会偏小。

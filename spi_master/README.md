@@ -29,7 +29,9 @@ spi_master/
 
 ### 1. SCLK 分频公式
 
-$$f_{\text{SCLK}} = \frac{f_{\text{clk}}}{2 \times (\text{cfg\_clk\_div} + 1)}$$
+$$f_{\mathrm{SCLK}} = \frac{f_{\mathrm{clk}}}{2 \times (N_{\mathrm{div}} + 1)}$$
+
+（其中 $N_{\mathrm{div}}$ 为寄存器 `cfg_clk_div` 的值。）
 
 ### 2. 统一四模式（Mode 0 / 1 / 2 / 3）状态机设计
 

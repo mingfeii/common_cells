@@ -10,7 +10,7 @@
 
 | 架构 | 适用场景 | 时钟树要求 | 约束难度 |
 |---|---|---|---|
-| **方案 A：单时钟域 `sys_clk` 过采样**（本仓库重构后的 [spi_slave.sv](spi_slave.sv)） | $f_{\text{SCLK}} \le \frac{1}{6} f_{\text{sys\_clk}}$（如 100 MHz 系统下 SCLK $\le 15\text{ MHz}$） | 普通 IO 即可，无需专用时钟脚 | **低**（推荐首选） |
+| **方案 A：单时钟域 `sys_clk` 过采样**（本仓库重构后的 [spi_slave.sv](spi_slave.sv)） | $f_{\mathrm{SCLK}} \le \frac{1}{6} f_{\mathrm{sys}}$（如 100 MHz 系统下 SCLK $\le 15\text{ MHz}$） | 普通 IO 即可，无需专用时钟脚 | **低**（推荐首选） |
 | **方案 B：直接用外部 `sclk` 做时钟**（高速 SPI Slave） | $f_{\text{SCLK}} > 20\text{ MHz}$（如 30~80 MHz 高速接口） | `sclk` **必须**接专用时钟引脚（MRCC/SRCC/CLK） | **高**（需严格按半周期与 CDC 约束） |
 
 ---
@@ -42,10 +42,10 @@ set_max_delay -from [get_cells -hier -filter {NAME =~ *u_slave/miso_reg*}] \
 
 从机在检测到 `shift_edge` 后推出 `miso`，主机在半个 SCLK 周期后的 `sample_edge` 采样 `miso`，必须满足：
 
-$$3 \cdot T_{\text{sys\_clk}} + T_{\text{co,IO}} + T_{\text{pcb}} + T_{\text{su,master}} < \frac{T_{\text{SCLK}}}{2}$$
+$$3 \cdot T_{\mathrm{sys}} + T_{\mathrm{co,IO}} + T_{\mathrm{pcb}} + T_{\mathrm{su,master}} < \frac{T_{\mathrm{SCLK}}}{2}$$
 
-- 示例：$T_{\text{sys\_clk}} = 10\text{ ns}$，$T_{\text{co,IO}} + T_{\text{pcb}} + T_{\text{su,master}} \approx 10\text{ ns}$，则 $\frac{T_{\text{SCLK}}}{2} > 40\text{ ns} \Rightarrow f_{\text{SCLK,max}} \approx 12.5\text{ MHz}$。
-- 若 $f_{\text{sys\_clk}} = 200\text{ MHz}$，则过采样可稳定跑到 **25~30 MHz**！
+- 示例：$T_{\mathrm{sys}} = 10\text{ ns}$，$T_{\mathrm{co,IO}} + T_{\mathrm{pcb}} + T_{\mathrm{su,master}} \approx 10\text{ ns}$，则 $\frac{T_{\mathrm{SCLK}}}{2} > 40\text{ ns} \Rightarrow f_{\mathrm{SCLK,max}} \approx 12.5\text{ MHz}$。
+- 若 $f_{\mathrm{sys}} = 200\text{ MHz}$，则过采样可稳定跑到 **25~30 MHz**！
 
 ---
 
@@ -126,8 +126,8 @@ set_property IOB TRUE [get_cells -hier -filter {NAME =~ *miso_reg*}]
 
 如果旧代码写了 `always @(posedge sclk or posedge cs_n)`：
 - 工具会把 `cs_n` 当作异步复位，检查 `cs_n` 撤销（拉低）到首个 `sclk` 上升沿的 **Recovery/Removal** 时序；
-- 在 SPI 协议中，主机拉低 `cs_n` 后会等待 $t_{\text{CS\_SETUP}}$（通常 $\ge \frac{1}{2} T_{\text{SCLK}}$）才发第一个 `sclk`，远大于触发器 Recovery 时间；
-- 但因为 `cs_n` 往往未走专用时钟/复位网络，布线延迟大，常出现虚假 Recovery 报错。若协议能保证 $t_{\text{CS\_SETUP}} \ge 10\text{ ns}$，可对 `cs_n` 到异步复位端加 `set_false_path -from [get_ports cs_n]`，但**根本解法还是避免用 `cs_n` 做异步复位**（改用过采样同步或状态机门控）。
+- 在 SPI 协议中，主机拉低 `cs_n` 后会等待 $t_{\mathrm{CS,setup}}$（通常 $\ge \frac{1}{2} T_{\mathrm{SCLK}}$）才发第一个 `sclk`，远大于触发器 Recovery 时间；
+- 但因为 `cs_n` 往往未走专用时钟/复位网络，布线延迟大，常出现虚假 Recovery 报错。若协议能保证 $t_{\mathrm{CS,setup}} \ge 10\text{ ns}$，可对 `cs_n` 到异步复位端加 `set_false_path -from [get_ports cs_n]`，但**根本解法还是避免用 `cs_n` 做异步复位**（改用过采样同步或状态机门控）。
 
 ---
 
