@@ -31,8 +31,9 @@
 `default_nettype none
 
 module sync_fifo_fwft #(
-    parameter integer DATA_WIDTH = 8,
-    parameter integer ADDR_WIDTH = 4
+    parameter integer DATA_WIDTH         = 8,
+    parameter integer ADDR_WIDTH         = 4,
+    parameter integer ALMOST_FULL_THRESH = (1 << ADDR_WIDTH) - 1
 ) (
     input  wire                    clk,
     input  wire                    rst_n,
@@ -41,6 +42,7 @@ module sync_fifo_fwft #(
     input  wire                    wr_en,
     input  wire [DATA_WIDTH - 1:0] wdata,
     output wire                    full,
+    output wire                    almost_full,
 
     // Read Interface (FWFT)
     input  wire                    rd_en,
@@ -49,7 +51,8 @@ module sync_fifo_fwft #(
     output wire                    empty,
 
     // Status
-    output reg  [ADDR_WIDTH:0]     count
+    output reg  [ADDR_WIDTH:0]     count,
+    output wire [ADDR_WIDTH:0]     used_words
 );
 
     localparam integer DEPTH = 1 << ADDR_WIDTH;
@@ -93,9 +96,11 @@ module sync_fifo_fwft #(
     // Because RAM occupancy is always in [0, DEPTH - 1], (mem_wptr == mem_rptr)
     // uniquely identifies an empty RAM without needing an extra wrap bit.
     // -------------------------------------------------------------------------
-    assign full      = count[ADDR_WIDTH];
-    assign empty     = !out_valid;
-    assign rvalid    = out_valid;
+    assign full        = count[ADDR_WIDTH];
+    assign almost_full = (count >= ALMOST_FULL_THRESH[ADDR_WIDTH:0]);
+    assign used_words  = count;
+    assign empty       = !out_valid;
+    assign rvalid      = out_valid;
 
     assign wr_fire   = wr_en && !full;
     assign rd_fire   = rd_en && out_valid;

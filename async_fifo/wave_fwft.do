@@ -12,6 +12,8 @@ add wave -noupdate -expand -group {Clock & Reset} /tb_async_fifo_fwft/rclk
 add wave -noupdate -expand -group {Write Domain} /tb_async_fifo_fwft/winc
 add wave -noupdate -expand -group {Write Domain} -radix hexadecimal /tb_async_fifo_fwft/wdata
 add wave -noupdate -expand -group {Write Domain} /tb_async_fifo_fwft/wfull
+add wave -noupdate -expand -group {Write Domain} /tb_async_fifo_fwft/almost_full
+add wave -noupdate -expand -group {Write Domain} -radix unsigned /tb_async_fifo_fwft/used_words
 add wave -noupdate -expand -group {Write Domain} -radix unsigned /tb_async_fifo_fwft/dut/waddr
 add wave -noupdate -expand -group {Write Domain} -radix binary /tb_async_fifo_fwft/dut/wgray
 add wave -noupdate -expand -group {Write Domain} -radix binary /tb_async_fifo_fwft/dut/synced_rgray

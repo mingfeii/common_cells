@@ -9,6 +9,8 @@ add wave -noupdate -expand -group {Clock & Reset} /tb_sync_fifo_fwft/rst_n
 add wave -noupdate -expand -group {Write Interface} /tb_sync_fifo_fwft/wr_en
 add wave -noupdate -expand -group {Write Interface} -radix hexadecimal /tb_sync_fifo_fwft/wdata
 add wave -noupdate -expand -group {Write Interface} /tb_sync_fifo_fwft/full
+add wave -noupdate -expand -group {Write Interface} /tb_sync_fifo_fwft/almost_full
+add wave -noupdate -expand -group {Read Interface (FWFT)} -radix unsigned /tb_sync_fifo_fwft/used_words
 
 # Read Interface (FWFT)
 add wave -noupdate -expand -group {Read Interface (FWFT)} /tb_sync_fifo_fwft/rd_en

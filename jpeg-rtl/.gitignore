@@ -1,0 +1,56 @@
+# QuestaSim / ModelSim simulation artifacts
+work/
+transcript
+modelsim.ini
+*.wlf
+wlf*
+*.vstf
+*.mti
+*.cr.mti
+*.mpf
+*.log
+*.vcd
+
+# Intel Quartus Prime build artifacts
+db/
+incremental_db/
+output_files/
+simulation/
+greybox_tmp/
+*.qws
+*.rpt
+*.sof
+*.pof
+*.rbf
+*.jic
+*.summary
+*.smsg
+*.done
+*.pin
+*.jdi
+
+# Python caches
+__pycache__/
+*.py[cod]
+.venv/
+
+# Large raw/generated test media (reproducible via sim scripts)
+sim/ir_flood.bin
+sim/ir_flood_in.png
+sim/ir_flood_out.jpg
+sim/ref_in.png
+sim/ref_out.jpg
+sim/ref_compare.png
+sim/rtl_out.jpg
+sim/golden_vectors/
+sim/rom_init/
+jpeg_ls/sim/ir_flood_out.jls
+rtl/jpeg_dma_top/dma_rtl_out.jpg
+rtl/jpeg_top/golden_64/rtl_out.jpg
+jpeg_ls/sim/golden_64/rtl_out.jls
+
+# OS / Editor
+.vscode/
+.DS_Store
+Thumbs.db
+*.swp

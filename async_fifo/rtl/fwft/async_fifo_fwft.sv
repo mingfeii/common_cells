@@ -25,8 +25,9 @@
 `default_nettype none
 
 module async_fifo_fwft #(
-    parameter integer DATA_WIDTH = 8,
-    parameter integer ADDR_WIDTH = 4
+    parameter integer DATA_WIDTH         = 8,
+    parameter integer ADDR_WIDTH         = 4,
+    parameter integer ALMOST_FULL_THRESH = (1 << ADDR_WIDTH) - 1
 ) (
     // Write Clock Domain
     input  wire                    wclk,
@@ -34,6 +35,8 @@ module async_fifo_fwft #(
     input  wire                    winc,
     input  wire [DATA_WIDTH - 1:0] wdata,
     output wire                    wfull,
+    output wire                    almost_full,
+    output wire [ADDR_WIDTH:0]     used_words,
 
     // Read Clock Domain
     input  wire                    rclk,
@@ -99,7 +102,8 @@ module async_fifo_fwft #(
     // Write & Read Core Pointer Control
     // -------------------------------------------------------------------------
     s1_write_ptr #(
-        .ADDR_WIDTH (ADDR_WIDTH)
+        .ADDR_WIDTH         (ADDR_WIDTH),
+        .ALMOST_FULL_THRESH (ALMOST_FULL_THRESH)
     ) u_wptr (
         .wclk         (wclk),
         .wrst_n       (wrst_n),
@@ -107,7 +111,9 @@ module async_fifo_fwft #(
         .synced_rgray (synced_rgray),
         .waddr        (waddr),
         .wgray        (wgray),
-        .wfull        (wfull)
+        .wfull        (wfull),
+        .used_words   (used_words),
+        .almost_full  (almost_full)
     );
 
     s1_read_ptr #(

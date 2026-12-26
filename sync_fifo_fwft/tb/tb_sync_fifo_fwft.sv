@@ -30,33 +30,38 @@ module tb_sync_fifo_fwft;
     reg                     wr_en = 1'b0;
     reg  [DATA_WIDTH - 1:0] wdata = '0;
     wire                    full;
+    wire                    almost_full;
 
     reg                     rd_en = 1'b0;
     wire [DATA_WIDTH - 1:0] rdata;
     wire                    rvalid;
     wire                    empty;
     wire [ADDR_WIDTH:0]     count;
+    wire [ADDR_WIDTH:0]     used_words;
 
     // 100 MHz clock
     always #5 clk = ~clk;
 
     sync_fifo_fwft #(
-        .DATA_WIDTH (DATA_WIDTH),
-        .ADDR_WIDTH (ADDR_WIDTH)
+        .DATA_WIDTH         (DATA_WIDTH),
+        .ADDR_WIDTH         (ADDR_WIDTH),
+        .ALMOST_FULL_THRESH (DEPTH - 1)
     ) dut (
-        .clk    (clk),
-        .rst_n  (rst_n),
+        .clk         (clk),
+        .rst_n       (rst_n),
 
-        .wr_en  (wr_en),
-        .wdata  (wdata),
-        .full   (full),
+        .wr_en       (wr_en),
+        .wdata       (wdata),
+        .full        (full),
+        .almost_full (almost_full),
 
-        .rd_en  (rd_en),
-        .rdata  (rdata),
-        .rvalid (rvalid),
-        .empty  (empty),
+        .rd_en       (rd_en),
+        .rdata       (rdata),
+        .rvalid      (rvalid),
+        .empty       (empty),
 
-        .count  (count)
+        .count       (count),
+        .used_words  (used_words)
     );
 
     // -------------------------------------------------------------------------
@@ -103,8 +108,14 @@ module tb_sync_fifo_fwft;
             occ  = 0;
         end else begin
             // Verify status flags against reference model
-            if (count !== occ[ADDR_WIDTH:0]) begin
-                $fatal(1, "Count mismatch at t=%t: got=%0d expected=%0d", $time, count, occ);
+            if ((count !== occ[ADDR_WIDTH:0]) || (used_words !== occ[ADDR_WIDTH:0])) begin
+                $fatal(1, "Count/used_words mismatch at t=%t: count=%0d used=%0d expected=%0d",
+                       $time, count, used_words, occ);
+            end
+
+            if (almost_full !== (occ >= (DEPTH - 1))) begin
+                $fatal(1, "almost_full mismatch at t=%t: got=%b occ=%0d thresh=%0d",
+                       $time, almost_full, occ, DEPTH - 1);
             end
 
             if (empty !== (occ == 0)) begin

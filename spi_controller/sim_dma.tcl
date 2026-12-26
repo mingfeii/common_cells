@@ -1,5 +1,6 @@
 if ![file isdirectory ./work] { vlib ./work }
 vmap work ./work
+vlog -sv ../sync_fifo_fwft/rtl/sync_fifo_fwft.sv
 vlog spi_master.sv
 vlog spi_slave.sv
 vlog ./lib/xlib_xyz_fifo.v

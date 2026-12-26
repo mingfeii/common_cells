@@ -42,6 +42,8 @@ module tb_async_fifo_fwft;
     reg  [DATA_WIDTH - 1:0] wdata  = '0;
     wire [DATA_WIDTH - 1:0] rdata;
     wire                    wfull;
+    wire                    almost_full;
+    wire [ADDR_WIDTH:0]     used_words;
     wire                    rempty;
 
     // -------------------------------------------------------------------------
@@ -60,20 +62,23 @@ module tb_async_fifo_fwft;
     );
 
     async_fifo_fwft #(
-        .DATA_WIDTH (DATA_WIDTH),
-        .ADDR_WIDTH (ADDR_WIDTH)
+        .DATA_WIDTH         (DATA_WIDTH),
+        .ADDR_WIDTH         (ADDR_WIDTH),
+        .ALMOST_FULL_THRESH (DEPTH - 2)
     ) dut (
-        .wclk   (wclk),
-        .wrst_n (wrst_n),
-        .winc   (winc),
-        .wdata  (wdata),
-        .wfull  (wfull),
+        .wclk        (wclk),
+        .wrst_n      (wrst_n),
+        .winc        (winc),
+        .wdata       (wdata),
+        .wfull       (wfull),
+        .almost_full (almost_full),
+        .used_words  (used_words),
 
-        .rclk   (rclk),
-        .rrst_n (rrst_n),
-        .rinc   (rinc),
-        .rdata  (rdata),
-        .rempty (rempty)
+        .rclk        (rclk),
+        .rrst_n      (rrst_n),
+        .rinc        (rinc),
+        .rdata       (rdata),
+        .rempty      (rempty)
     );
 
     // -------------------------------------------------------------------------
@@ -274,11 +279,11 @@ module tb_async_fifo_fwft;
             set_mode(1);
             repeat (DEPTH + 16) @(negedge wclk);
             #0.02;
-            if (!wfull || (occupancy != expect_occ)) begin
+            if (!wfull || !almost_full || (occupancy != expect_occ) || (used_words != DEPTH[ADDR_WIDTH:0])) begin
                 $fatal(
                     1,
-                    "Fill check failed: wfull=%b occ=%0d expected=%0d",
-                    wfull, occupancy, expect_occ
+                    "Fill check failed: wfull=%b afull=%b used_words=%0d occ=%0d expected=%0d",
+                    wfull, almost_full, used_words, occupancy, expect_occ
                 );
             end
         end
